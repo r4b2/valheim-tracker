@@ -1,3 +1,9 @@
+## [1.9.3](https://github.com/yggdrion/valheim-tracker/compare/v1.9.2...v1.9.3) (2026-11-30)
+
+### 🐛 Bug Fixes
+
+* **client:** allow umlauts and Nordic letters in character names ([#1](https://github.com/yggdrion/valheim-tracker/issues/1)) ([62b52ff](https://github.com/yggdrion/valheim-tracker/commit/62b52ff6f7418af54fed350dd8beb9c35822b51c))
+
 ## [1.9.2](https://github.com/yggdrion/valheim-tracker/compare/v1.9.1...v1.9.2) (2026-11-28)
 
 ### 🐛 Bug Fixes
