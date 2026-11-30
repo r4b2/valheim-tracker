@@ -909,5 +909,6 @@ mod tests {
     fn encodes_names() {
         assert_eq!(urlenc("Ragnar Lodbrok"), "Ragnar%20Lodbrok");
         assert_eq!(urlenc("a.b-c_d"), "a.b-c_d");
+        assert_eq!(urlenc("Jörg"), "J%C3%B6rg");
     }
 }

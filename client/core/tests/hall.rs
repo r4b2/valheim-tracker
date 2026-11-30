@@ -36,7 +36,7 @@ fn upload_needs_token() {
     assert_eq!((r.status, json(&r)), (200, serde_json::json!({"ok": true})));
     let r = call(&h, "GET", "/api/characters", "", None, b"");
     assert_eq!(json(&r)["characters"][0]["name"], "A");
-    let r = call(&h, "POST", "/upload", "name=%C3%85sa", Some("t"), &save);
+    let r = call(&h, "POST", "/upload", "name=%CE%A9sa", Some("t"), &save);
     assert_eq!((r.status, json(&r)["error"].as_str()), (400, Some("bad name or size")));
     assert_eq!(call(&h, "POST", "/nope", "", Some("t"), b"").status, 404);
 }

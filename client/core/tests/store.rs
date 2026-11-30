@@ -32,11 +32,13 @@ fn ingest_then_list() {
 
 #[test]
 fn ingest_rejects_bad_names() {
-    let s = Store::open(tmp("names")).unwrap();
+    let s = Store::open(tmp("bad_names")).unwrap();
     let ok = FchBuilder::new(47).build();
-    for n in ["Åsa".to_string(), "a".repeat(65), String::new()] {
+    for n in ["Ωsa".to_string(), "a".repeat(65), String::new()] {
         assert_eq!(s.ingest(&n, &ok, 1.0), bad("bad name or size"), "{n}");
     }
+    assert_eq!(s.ingest("Jörg Müller ÄÖÜß åÅæÆøØ", &ok, 1.0), Ok(()));
+    assert!(s.character("Jörg Müller ÄÖÜß åÅæÆøØ").is_some());
     assert_eq!(s.ingest("x", &vec![0u8; 5_000_001], 1.0), bad("bad name or size"));
     assert_eq!(s.ingest("x", &[], 1.0), bad("bad name or size"));
 }
@@ -66,7 +68,7 @@ fn touch_needs_current_av() {
     std::fs::write(&p, serde_json::to_vec(&v).unwrap()).unwrap();
     assert!(!s.touch("a", 60.0));
     assert!(!s.touch("nobody", 60.0));
-    assert!(!s.touch("Åsa", 60.0));
+    assert!(!s.touch("Ωsa", 60.0));
 }
 
 #[test]

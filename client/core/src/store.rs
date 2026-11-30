@@ -18,7 +18,7 @@ pub fn valid_name(name: &str) -> bool {
     (1..=64).contains(&name.chars().count())
         && name
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | ' ' | '-'))
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | ' ' | '-' | 'ä' | 'ö' | 'ü' | 'Ä' | 'Ö' | 'Ü' | 'ß' | 'å' | 'Å' | 'æ' | 'Æ' | 'ø' | 'Ø'))
 }
 
 pub struct Store {
