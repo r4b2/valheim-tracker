@@ -63,6 +63,10 @@ player PC                                     server (docker compose)
 
 **The app**: download the installer for your system from the [latest release](https://github.com/yggdrion/valheim-tracker/releases/latest), start it, enter the server address and the token. The builds are not signed: Windows SmartScreen and macOS Gatekeeper warn the first time (macOS: right-click > Open). Playing solo? The app is all you need: leave the server empty and the Hall shows the newest 1.0 world next to your characters and only the characters who have played in it (pick another world in Settings to see its characters). With a server set, a **Local / Group** switch appears: Local is your own characters, Group is the server's Hall. Upgrading from Tracker Sync (before 1.4) on Windows: the update installs *Valheim Tracker* as a new app next to the old one; uninstall *Valheim Tracker Sync* once and tick "Start with my computer" again in the new app (settings carry over). The app updates itself: it checks the latest release on start and every hour and shows a gold *Update* button in the title bar (updates are signed with a minisign key, `TAURI_SIGNING_PRIVATE_KEY` repo secret; the public key is in `client/src-tauri/tauri.conf.json`).
 
+**Arch Linux**: build and install the app from source with the bundled PKGBUILD (to update, run it again):
+
+    git clone https://github.com/yggdrion/valheim-tracker.git && cd valheim-tracker/packaging/arch && makepkg -si
+
 Character files live on each player's PC (`%USERPROFILE%\AppData\LocalLow\IronGate\Valheim\characters_local`, or `Steam\userdata\<id>\892970\remote\characters` with Steam Cloud); the server only sees what the app uploads.
 
 ## Releases
