@@ -1,0 +1,45 @@
+# Builds the Valheim Tracker app from the latest main branch. Install: makepkg -si (run in this folder)
+pkgname=valheim-tracker-git
+pkgver=1.9.3.r0.gc99f947
+pkgrel=1
+pkgdesc="Valheim co-op progress tracker"
+arch=('x86_64' 'aarch64')
+url="https://github.com/yggdrion/valheim-tracker"
+license=('unknown')
+depends=('webkit2gtk-4.1' 'gtk3' 'hicolor-icon-theme')
+makedepends=('git' 'rust' 'bun' 'nodejs')
+provides=('valheim-tracker')
+conflicts=('valheim-tracker')
+options=('!lto')
+source=("valheim-tracker::git+$url.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd valheim-tracker
+  ( set -o pipefail
+    git describe --long --tags --abbrev=7 2>/dev/null | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g' ||
+    printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)" )
+}
+
+build() {
+  cd valheim-tracker/client
+  bun install --frozen-lockfile
+  # version from the tag, so the in-app update check compares against the real release
+  node_modules/.bin/tauri build --no-bundle --config "{\"version\":\"${pkgver%%.r*}\"}"
+}
+
+package() {
+  cd valheim-tracker/client
+  install -Dm755 target/release/valheim-tracker-sync "$pkgdir/usr/bin/valheim-tracker"
+  install -Dm644 src-tauri/icons/128x128.png "$pkgdir/usr/share/icons/hicolor/128x128/apps/valheim-tracker.png"
+  install -Dm644 src-tauri/icons/128x128@2x.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/valheim-tracker.png"
+  install -Dm644 /dev/stdin "$pkgdir/usr/share/applications/valheim-tracker.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Valheim Tracker
+Comment=$pkgdesc
+Exec=valheim-tracker
+Icon=valheim-tracker
+Categories=Game;
+DESKTOP
+}
