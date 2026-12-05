@@ -223,6 +223,27 @@ fn refresh_worlds(g: &mut Inner, list: &[WorldDir]) {
     }
 }
 
+/// Whether the game itself runs: valheim.exe (also under Proton), valheim.x86_64 or the Mac app's Valheim.
+fn game_running() -> bool {
+    #[cfg(windows)]
+    let out = {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW: no console flashing up every 30 s
+        std::process::Command::new("tasklist").args(["/FO", "CSV", "/NH"]).creation_flags(0x0800_0000).output()
+    };
+    #[cfg(not(windows))]
+    let out = std::process::Command::new("ps").args(["-A", "-o", "comm="]).output();
+    out.map(|o| String::from_utf8_lossy(&o.stdout).lines().any(is_game)).unwrap_or(false)
+}
+
+/// One line of `ps -o comm=` (a name, or a path on macOS) or of `tasklist /FO CSV` ("valheim.exe","123",...).
+/// Not this app ("valheim-tracker") and not a dedicated server ("valheim_server.x86_64").
+fn is_game(line: &str) -> bool {
+    let first = line.split(',').next().unwrap_or("").trim().trim_matches('"');
+    let exe = first.rsplit(['/', '\\']).next().unwrap_or("").to_lowercase();
+    exe == "valheim" || exe.starts_with("valheim.")
+}
+
 fn sig(p: &Path) -> Option<(u64, u64)> {
     let m = fs::metadata(p).ok()?;
     let t = m.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_millis() as u64;
@@ -349,6 +370,14 @@ fn sync_once(sh: &Shared) {
         reconcile(&local, &files, &settings.excluded);
     }
     let has_server = !settings.server.trim().is_empty() && !settings.token.is_empty();
+    // shortcut: the played character is the most recently saved one, so after switching characters the old one
+    // stays online until the game first saves the new one; reading the game's log would tell exactly
+    let newest = files
+        .iter()
+        .filter(|(n, _)| !settings.excluded.contains(n))
+        .max_by_key(|(_, p)| sig(p).map(|s| s.0))
+        .map(|(n, _)| n.clone());
+    let mut running = None; // checked at most once a tick, and only when a heartbeat is due
     for (name, path) in files {
         let (selected, prev, ing, beat) = {
             let g = lock(sh);
@@ -363,11 +392,15 @@ fn sync_once(sh: &Shared) {
         }
         let s = sig(&path);
         let q = urlenc(&name);
+        // the save's time as "last seen": the server counts a character online only without it
+        let seen = s.map_or(String::new(), |s| format!("&seen={}", s.0 / 1000));
         let need_ing = s.is_none() || s != ing;
         let need_up = has_server && (s.is_none() || s != prev);
         if !need_ing && !need_up {
             if has_server && beat.map_or(true, |b| b.elapsed() >= HEARTBEAT) {
-                let (code, m) = post(&settings.server, &settings.token, &format!("/heartbeat?name={q}"), &[]);
+                let playing = newest.as_ref() == Some(&name) && *running.get_or_insert_with(game_running);
+                let seen = if playing { "" } else { &seen };
+                let (code, m) = post(&settings.server, &settings.token, &format!("/heartbeat?name={q}{seen}"), &[]);
                 let mut g = lock(sh);
                 let Some(t) = g.tracks.get_mut(&name) else { continue };
                 match code {
@@ -442,7 +475,7 @@ fn sync_once(sh: &Shared) {
         if !need_up {
             continue;
         }
-        let (code, m) = post(&settings.server, &settings.token, &format!("/upload?name={q}"), &body);
+        let (code, m) = post(&settings.server, &settings.token, &format!("/upload?name={q}{seen}"), &body);
         let mut g = lock(sh);
         let Some(t) = g.tracks.get_mut(&name) else { continue };
         match code {
@@ -795,6 +828,16 @@ mod tests {
         assert_eq!(char_name(Path::new("/x/roota.fch.old")), None);
         assert_eq!(char_name(Path::new("/x/roota_backup_auto-20261124.fch")), None);
         assert_eq!(char_name(Path::new("/x/notes.txt")), None);
+    }
+
+    #[test]
+    fn game_process() {
+        for l in ["valheim.x86_64", "valheim.exe", "/Applications/Valheim.app/Contents/MacOS/Valheim", r#""valheim.exe","4242","Console","1","812.000 K""#] {
+            assert!(is_game(l), "{l}");
+        }
+        for l in ["valheim-tracker", "valheim_server.x86_64", "Valheim Tracker", "bash", "", r#""steam.exe","1","Console","1","1 K""#] {
+            assert!(!is_game(l), "{l}");
+        }
     }
 
     fn tmp(tag: &str) -> PathBuf {

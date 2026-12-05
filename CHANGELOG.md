@@ -1,3 +1,9 @@
+## [1.9.4](https://github.com/yggdrion/valheim-tracker/compare/v1.9.3...v1.9.4) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* **client:** show a character online only while Valheim runs ([#3](https://github.com/yggdrion/valheim-tracker/issues/3)) ([00cd22a](https://github.com/yggdrion/valheim-tracker/commit/00cd22a7d2247d1daf3e329586524a68ce30c1b9))
+
 ## [1.9.3](https://github.com/yggdrion/valheim-tracker/compare/v1.9.2...v1.9.3) (2026-11-30)
 
 ### 🐛 Bug Fixes
