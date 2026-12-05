@@ -169,14 +169,18 @@ impl Hall {
             return Response::err(403, "bad token");
         }
         let name = query_param(req.query, "name").unwrap_or_default();
+        // `seen` = the save's time, sent by the app while the character is not being played; never in the future
+        let t = now();
+        let seen = query_param(req.query, "seen").and_then(|s| s.parse::<f64>().ok()).filter(|s| s.is_finite());
+        let at = seen.map_or(t, |s| s.clamp(0.0, t));
         if req.path == "/heartbeat" {
-            return if valid_name(&name) && self.store.touch(&name, now()) {
+            return if valid_name(&name) && self.store.touch(&name, at) {
                 Response::json(200, &json!({"ok": true}))
             } else {
                 Response::err(404, "unknown or outdated, upload again")
             };
         }
-        match self.store.ingest(&name, req.body, now()) {
+        match self.store.ingest(&name, req.body, at) {
             Ok(()) => Response::json(200, &json!({"ok": true})),
             Err(IngestError::Bad(m)) => Response::err(400, &m),
         }

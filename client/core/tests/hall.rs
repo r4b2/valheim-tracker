@@ -57,6 +57,24 @@ fn heartbeat_unknown_is_404() {
 }
 
 #[test]
+fn seen_sets_last_seen_without_going_online() {
+    let h = hall("seen", None);
+    let online = |h: &Hall| json(&call(h, "GET", "/api/characters", "", None, b""))["characters"][0]["online"].clone();
+    call(&h, "POST", "/upload", "name=A&seen=1000", Some("t"), &FchBuilder::new(47).build());
+    assert_eq!(online(&h), false);
+    assert_eq!(call(&h, "POST", "/heartbeat", "name=A&seen=2000", Some("t"), b"").status, 200);
+    assert_eq!(online(&h), false);
+    call(&h, "POST", "/heartbeat", "name=A&seen=1e99", Some("t"), b""); // the future counts as now
+    assert_eq!(online(&h), true);
+    call(&h, "POST", "/heartbeat", "name=A&seen=5", Some("t"), b"");
+    call(&h, "POST", "/heartbeat", "name=A&seen=-inf", Some("t"), b""); // ignored: now
+    assert_eq!(online(&h), true);
+    call(&h, "POST", "/heartbeat", "name=A&seen=5", Some("t"), b"");
+    call(&h, "POST", "/heartbeat", "name=A", Some("t"), b""); // no seen: now (older apps)
+    assert_eq!(online(&h), true);
+}
+
+#[test]
 fn name_is_percent_decoded() {
     let h = hall("pct", None);
     let r = call(&h, "POST", "/upload", "name=Ragnar%20Lodbrok", Some("t"), &FchBuilder::new(47).build());
