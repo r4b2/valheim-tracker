@@ -1,3 +1,13 @@
+## [1.10.0](https://github.com/yggdrion/valheim-tracker/compare/v1.9.4...v1.10.0) (2026-12-05)
+
+### ✨ Features
+
+* **dashboard:** add inline item search to achievement dialog ([#4](https://github.com/yggdrion/valheim-tracker/issues/4)) ([7c36ba3](https://github.com/yggdrion/valheim-tracker/commit/7c36ba37962cc0e42d20499e6449743708b78f8c))
+
+### 👷 CI
+
+* build pull requests from forks without updater signing ([#5](https://github.com/yggdrion/valheim-tracker/issues/5)) ([46dbcb2](https://github.com/yggdrion/valheim-tracker/commit/46dbcb2f85d4538043faad5ea5d31116da759a4d))
+
 ## [1.9.4](https://github.com/yggdrion/valheim-tracker/compare/v1.9.3...v1.9.4) (2026-12-05)
 
 ### 🐛 Bug Fixes
