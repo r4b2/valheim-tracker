@@ -129,6 +129,13 @@ jobs:
         run: |
           v="${{ needs.version.outputs.version }}"
           sed -i.bak "s/\"version\": \"[^\"]*\"/\"version\": \"$v\"/" src-tauri/tauri.conf.json && rm src-tauri/tauri.conf.json.bak
+      - name: No signing key (pull requests from forks get no secrets) -> no updater bundles
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            sed -i.bak 's/"createUpdaterArtifacts": true/"createUpdaterArtifacts": false/' src-tauri/tauri.conf.json && rm src-tauri/tauri.conf.json.bak
+          fi
       - uses: tauri-apps/tauri-action@v0
         env:   # signs the updater bundles (createUpdaterArtifacts); the public key is in tauri.conf.json
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
