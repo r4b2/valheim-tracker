@@ -244,8 +244,12 @@ const CATS=[
 const catOf=api=>(CATS.find(c=>c[1].includes(api))||['Other'])[0];
 let route=null,page='hall';
 let hl=false,wonly=false,WNAME='',ACH=[],chars=[],sel=new Set(),first=true,full={},stale=10,lost='';
-let view=ls('view')||'cards',flt=new Set(JSON.parse(ls('flt')||'[]')),q='',open=null,dq='';
+let view=ls('view')||'cards',flt=new Set(JSON.parse(ls('flt')||'[]')),q=(ss('q')||'').toLowerCase(),open=null,dq='';
 function ls(k,v){try{if(v===undefined)return localStorage.getItem('vh_'+k);localStorage.setItem('vh_'+k,v)}catch(e){}}
+// per-tab UI state (open dialog, searches) that survives a reload of the page, e.g. the app's Local/Group switch
+function ss(k,v){try{if(v===undefined)return sessionStorage.getItem('vh_'+k);if(v===null||v==='')sessionStorage.removeItem('vh_'+k);else sessionStorage.setItem('vh_'+k,v)}catch(e){}}
+const saveDlg=()=>ss('dlg',open?JSON.stringify({open,dq}):null);
+let restoreDlg=JSON.parse(ss('dlg')||'null');
 const $=id=>document.getElementById(id);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const idx=n=>chars.findIndex(c=>c.name===n);
@@ -287,6 +291,7 @@ async function load(){
   }catch(e){lost=e.message}
   const wb=$('warn');wb.hidden=!lost;wb.textContent=lost?`Lost contact with the hall (${lost}). Showing the last known state; retrying every 15 s.`:'';
   render();
+  if(restoreDlg&&ACH.length){const r=restoreDlg;restoreDlg=null;if(ACH.some(a=>a.api_name===r.open)){open=r.open;dq=r.dq||'';openDlg(r.open)}}
   if(hl&&!lost)setTimeout(load,1000);
 }
 const seenBefore=new Set();
@@ -563,7 +568,7 @@ function matrix(v,items,P){
   w.append(t);v.append(w);
 }
 
-function openDlg(api){if(api!==open)dq='';open=api;fillDialog(shown());const d=$('dlg');if(!d.open)d.showModal()}
+function openDlg(api){if(api!==open)dq='';open=api;saveDlg();fillDialog(shown());const d=$('dlg');if(!d.open)d.showModal()}
 function fillDialog(P){
   const ae=document.activeElement,refocus=ae&&ae.id==='dqi'?[ae.selectionStart,ae.selectionEnd]:null;
   const a=ACH.find(x=>x.api_name===open),d=$('dlg');if(!a)return;d.replaceChildren();
@@ -575,7 +580,7 @@ function fillDialog(P){
   const sid=SECTION_OF[a.api_name];
   let qi=null,qn=null;
   if(sid&&S.s!=='unknown'){const w=el('div','dq');qi=el('input');qi.type='search';qi.id='dqi';qi.placeholder='search items…';qi.value=dq;qi.autocomplete='off';
-    qn=el('small');w.append(qi,qn);b.append(w);qi.oninput=()=>{dq=qi.value;filterDlg(b,qn)}}
+    qn=el('small');w.append(qi,qn);b.append(w);qi.oninput=()=>{dq=qi.value;saveDlg();filterDlg(b,qn)}}
   P.forEach((c,i)=>{
     const pp=S.ps[i],blk=tint(el('div','pb'),c.name),hd=el('h4');hd.append(el('span','',c.name),el('small','',pp?(pp.t===1?(pp.done?'done':'not yet'):`${pp.d} / ${pp.t}`):'not tracked'));blk.append(hd);
     if(pp){const bar=el('div','bar'),f=el('i');f.style.width=(100*pp.f)+'%';bar.append(f);blk.append(bar)}
@@ -603,9 +608,9 @@ function filterDlg(b,qn){
   qn.textContent=s?(seen.size?`${seen.size} match${seen.size>1?'es':''}`:'no match'):'';
 }
 $('dlg').addEventListener('click',e=>{if(e.target.id==='dlg'){open=null;e.target.close()}});
-$('dlg').addEventListener('close',()=>{open=null});
+$('dlg').addEventListener('close',()=>{open=null;saveDlg()});
 $('views').onclick=e=>{const v=e.target.dataset&&e.target.dataset.v;if(v){view=v;ls('view',v);render()}};
-$('q').oninput=e=>{q=e.target.value.toLowerCase();render()};
+$('q').value=ss('q')||'';$('q').oninput=e=>{q=e.target.value.toLowerCase();ss('q',e.target.value);render()};
 parseRoute();
 load();setInterval(load,15000);
 </script></body></html>
