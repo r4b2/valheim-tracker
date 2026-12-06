@@ -18,7 +18,7 @@ services:
     restart: unless-stopped
 
   tracker:
-    image: ghcr.io/yggdrion/valheim-tracker:${TRACKER_TAG:-latest}   # built by .github/workflows/build.yml
+    image: ghcr.io/r4b2/valheim-tracker:${TRACKER_TAG:-latest}   # built by .github/workflows/build.yml
     # build: .                     # instead of image:, to run local changes
     container_name: valheim-tracker
     depends_on: [valheim]
