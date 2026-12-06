@@ -1,3 +1,9 @@
+## [1.10.1](https://github.com/r4b2/valheim-tracker/compare/v1.10.0...v1.10.1) (2026-12-06)
+
+### 🐛 Bug Fixes
+
+* **updater:** check r4b2 for updates, keep yggdrion as fallback ([#6](https://github.com/r4b2/valheim-tracker/issues/6)) ([ee55cbb](https://github.com/r4b2/valheim-tracker/commit/ee55cbb6ee7e9aadc1ec1e92bac2b3d02b7a8947))
+
 ## [1.10.0](https://github.com/yggdrion/valheim-tracker/compare/v1.9.4...v1.10.0) (2026-12-05)
 
 ### ✨ Features
