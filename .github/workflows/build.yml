@@ -2,7 +2,7 @@
 # commits since the last release call for it (conventional commits, as semantic-release reads them):
 #   feat: -> minor   fix: / chore: -> patch   docs: / ci: / test: -> build only, no release
 # A release: image ghcr.io/<owner>/valheim-tracker:X.Y.Z (+ :X.Y, :latest), tag vX.Y.Z, a GitHub release with the
-# app installers and the notes, and a CHANGELOG.md commit back to main ([skip ci]).
+# app installers and the notes. Nothing is committed back: the main ruleset blocks direct pushes.
 # The installers live in the GitHub release; the Actions artifacts only pass them between jobs (kept 3 days).
 # Pull requests build both and publish nothing.
 name: build
@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  SEMREL: semantic-release@24 @semantic-release/changelog@6 @semantic-release/git@10 @semantic-release/github@11 conventional-changelog-conventionalcommits@8
+  SEMREL: semantic-release@24 @semantic-release/github@11 conventional-changelog-conventionalcommits@8
 
 jobs:
   version:
