@@ -47,7 +47,7 @@ player PC                                     server (docker compose)
 
 - The app uploads the **raw** character file when it changes, plus a heartbeat. A character counts as online only while Valheim runs on that PC (the most recently saved character); otherwise the heartbeat carries the save's time as "last seen". It never parses a save and never writes to the game folder.
 - One Rust core (`client/core`) does all the parsing: achievements, stats, the explored map. It reads the world folder read-only for the seed, bosses and locations. The server (`tracker-server`, in the Docker image) and Tracker Sync run the same code: the app serves the Hall itself on `127.0.0.1` for local play, so one player can use it without any server.
-- A character that stops reporting is shown as "resting"; its progress stays.
+- A character that stops reporting is shown as "resting"; its progress stays, and after 3 days without being seen it leaves the hall (unless nobody has been seen for 3 days).
 
 ## Setup
 

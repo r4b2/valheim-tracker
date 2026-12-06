@@ -276,7 +276,10 @@ async function j(u){const r=await fetch(u);if(!r.ok)throw new Error(u+' '+r.stat
 async function load(){
   try{
     if(!ACH.length)ACH=await j('/api/achievements');
-    const r=await j('/api/characters');chars=r.characters.sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base'}));stale=r.stale_minutes;wonly=!!r.world_only;hl=!!r.loading;
+    const r=await j('/api/characters');
+    // characters not seen for 3 days leave the hall; if that would empty it (everyone on a break), keep them all
+    const recent=r.characters.filter(c=>c.online||Date.now()/1000-c.seen<3*86400);
+    chars=(recent.length?recent:r.characters).sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base'}));stale=r.stale_minutes;wonly=!!r.world_only;hl=!!r.loading;
     {const ts=chars.map(c=>c.updated).filter(Number.isFinite),t=ts.length?Math.max(...ts):0;
      $('upd').textContent=t?'updated '+ago(t):'';$('upd').title=t?new Date(t*1000).toLocaleString():''}
     const w=await j('/api/world');WNAME=(w&&!w.error&&w.name||'').toLowerCase();renderWorld(w);
