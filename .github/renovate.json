@@ -1,0 +1,85 @@
+{
+    "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+    "extends": [
+        "config:recommended",
+        ":dependencyDashboard",
+        "helpers:pinGitHubActionDigests",
+        ":semanticCommits"
+    ],
+    "schedule": [
+        "on saturday"
+    ],
+    "assignees": [
+        "r4b2"
+    ],
+    "labels": [
+        "dependencies"
+    ],
+    "semanticCommits": "enabled",
+    "recreateWhen": "always",
+    "separateMajorMinor": false,
+    "minimumReleaseAge": "3 days",
+    "packageRules": [
+        {
+            "matchManagers": [
+                "github-actions"
+            ],
+            "groupName": "github-actions",
+            "commitMessagePrefix": "chore(github-actions): ",
+            "pinDigests": true,
+            "labels": [
+                "dependencies",
+                "github-actions"
+            ]
+        },
+        {
+            "matchManagers": [
+                "cargo"
+            ],
+            "groupName": "rust",
+            "commitMessagePrefix": "chore(rust): ",
+            "labels": [
+                "dependencies",
+                "rust"
+            ]
+        },
+        {
+            "matchManagers": [
+                "npm",
+                "bun"
+            ],
+            "groupName": "bun",
+            "commitMessagePrefix": "chore(bun): ",
+            "labels": [
+                "dependencies",
+                "bun"
+            ]
+        },
+        {
+            "matchManagers": [
+                "dockerfile"
+            ],
+            "groupName": "docker",
+            "commitMessagePrefix": "chore(docker): ",
+            "labels": [
+                "dependencies",
+                "docker"
+            ]
+        },
+        {
+            "description": "Tauri's CLI refuses to build when the npm packages and the Rust crates differ in major/minor, so update them together",
+            "matchPackageNames": [
+                "tauri",
+                "tauri-build",
+                "/^tauri-plugin-/",
+                "/^@tauri-apps\\//"
+            ],
+            "groupName": "tauri",
+            "commitMessagePrefix": "chore(tauri): ",
+            "labels": [
+                "dependencies",
+                "tauri"
+            ]
+        }
+    ]
+}
