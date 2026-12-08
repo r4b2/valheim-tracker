@@ -67,7 +67,7 @@
             ]
         },
         {
-            "description": "Tauri's CLI refuses to build when the npm packages and the Rust crates differ in major/minor, so update them together",
+            "description": "Tauri's CLI refuses to build when the npm packages and the Rust crates differ in major/minor, so update them together. rangeStrategy bump: tauri and tauri-build pin the same tauri-utils minor, so lock-file-only updates (cargo update --precise, one crate at a time) can't resolve; bumping Cargo.toml makes Renovate re-resolve the workspace in one go",
             "matchPackageNames": [
                 "tauri",
                 "tauri-build",
@@ -76,6 +76,7 @@
             ],
             "groupName": "tauri",
             "commitMessagePrefix": "chore(tauri): ",
+            "rangeStrategy": "bump",
             "labels": [
                 "dependencies",
                 "tauri"
