@@ -124,6 +124,12 @@ jobs:
         run: cargo test --workspace --locked
       - uses: oven-sh/setup-bun@v2
       - run: bun install
+      - name: Test the dashboard and worldgen (uses the tracker-server cargo test built)
+        if: runner.os == 'Linux'
+        env:
+          BROWSER: chrome
+          BROWSER_PATH: /usr/bin/google-chrome
+        run: bun test
       - name: App version = release version
         if: needs.version.outputs.version != ''
         run: |
