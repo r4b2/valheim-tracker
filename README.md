@@ -77,6 +77,7 @@ Automatic on every push to `main` (`.github/workflows/build.yml`): the server im
     cd client && cargo run -p tracker-server -- --port 8088      # dashboard without docker (env TRACKER_TOKEN=dev WORLD_DIR=<world folder>)
     cd client && cargo run -p tracker-server -- check Some.fch   # quick check of one character
     cd client && cargo test --workspace                          # tests (CI runs this on Linux)
+    cd client && bun test                                        # dashboard smoke test in headless Firefox + worldgen grid (after cargo test; BROWSER=chrome BROWSER_PATH=… for Chrome)
     cd client && bun install && bun run dev                      # the app (needs Rust)
 
 The parity tests compare the Rust core with numbers dumped from the former Python runtime and skip when `testdata/golden/` is absent. Goldens can only be dumped from a commit before the Python runtime was removed (the commit before "Python runtime replaced by the Rust core"); `testdata/` is never committed.
