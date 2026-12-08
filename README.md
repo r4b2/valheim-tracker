@@ -8,8 +8,7 @@ A shared dashboard for a group playing Valheim 1.0 together: how far the fellows
 
 **The Hall** (the dashboard's main page)
 
-- **Saga of the Fellowship**: travel, slaying, gathering, building and life in Valheim, added up for the group, with the most slain creatures, most gathered resources and favourite foods.
-- **The World**: day, seed, world modifiers and which bosses have fallen.
+- **Saga of the Fellowship**: travel, slaying, gathering, building and life in Valheim, added up for the group, with the most slain creatures, most gathered resources and favourite foods. Above it, the world: day, seed, world modifiers and which bosses have fallen.
 - **The Fellowship**: everyone who syncs, which world they are in, and one progress bar for the whole group (online or resting).
 - **The Road**: per biome, what is still to slay, kill, craft, build, cook, eat or catch, with one dot per warrior so you can see who still needs what.
 - **Achievements**: all 53, grouped by category (cards, list or matrix), with the group's shared progress.

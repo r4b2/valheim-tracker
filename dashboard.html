@@ -113,9 +113,8 @@ html{scroll-padding-top:56px}
 .tabs::-webkit-scrollbar{display:none}
 .tabs a{flex:none;color:#c4b99f;text-decoration:none;padding:9px 14px 8px;border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer;white-space:nowrap}
 .tabs a:hover{color:var(--gold2)}.tabs a.on{color:var(--gold2);border-color:var(--gold)}
-body.player .tabs a[data-t=world]{display:none}
 .tabs .upd{flex:none;margin-left:auto;align-self:center;padding:0 4px 0 14px;color:var(--mut);font:12px var(--body);letter-spacing:0;text-transform:none;white-space:nowrap}
-body:not(.t-saga) #sagap,body:not(.t-world) #worldp,body.player #worldp,body:not(.t-road) #roadp,body:not(.t-ach) #achp{display:none!important}
+body:not(.t-saga) #sagap,body:not(.t-saga) #worldp,body.player #worldp,body:not(.t-road) #roadp,body:not(.t-ach) #achp{display:none!important}
 @media(max-width:560px){.tabs{font-size:12px;letter-spacing:.1em}.tabs a{padding:8px 10px 7px}}
 .mbar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:6px}.mbar h2{margin:0}
 .mstat{margin-left:auto;color:var(--mut);font-size:12.5px;font-style:italic}
@@ -190,12 +189,12 @@ dialog::backdrop{background:rgba(0,0,0,.65)}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.spin{animation-duration:3s}}
 </style></head><body><main>
-<nav class="tabs" id="tabs"><a data-t="saga">Saga</a><a data-t="world">The World</a><a data-t="road">The Road</a><a data-t="ach">Achievements</a><a data-t="map" href="#map">Map</a><span class="upd" id="upd"></span></nav>
+<nav class="tabs" id="tabs"><a data-t="saga">Saga</a><a data-t="road">The Road</a><a data-t="ach">Achievements</a><a data-t="map" href="#map">Map</a><span class="upd" id="upd"></span></nav>
 
 <div class="warn" id="warn" hidden></div>
 <section class="panel" id="felp"><h2 id="wh">The Fellowship</h2><div class="who" id="who"><div class="empty"><span class="spin"></span>Reading the sagas…</div></div><div id="prog" style="margin-top:10px"></div></section>
-<section class="panel saga" id="sagap" hidden><h2 id="sagah">Saga of the Fellowship</h2><div class="sub2" id="sagas"></div><div class="themes" id="saga"></div></section>
 <section class="panel" id="worldp" hidden><div class="world" id="world"></div></section>
+<section class="panel saga" id="sagap" hidden><h2 id="sagah">Saga of the Fellowship</h2><div class="sub2" id="sagas"></div><div class="themes" id="saga"></div></section>
 
 <section class="panel road" id="roadp"><h2>The Road</h2>
   <div class="bar2"><div class="seg bios" id="bios"></div><label class="chk"><input type="checkbox" id="hideall"> hide what's done</label></div>
@@ -303,7 +302,7 @@ async function onRoute(){parseRoute();
   if(route&&!full[route]&&chars.some(c=>c.name===route))full[route]=await j('/api/character/'+encodeURIComponent(route));
   document.title=page==='map'?'Map · Achievement Hall':route?route+' · Achievement Hall':'Valheim Achievement Hall';render();scrollTo(0,0)}
 addEventListener('hashchange',onRoute);
-const TABS=['saga','world','road','ach'];let tab=TABS.includes(ls('tab'))?ls('tab'):'saga';
+const TABS=['saga','road','ach'];let tab=TABS.includes(ls('tab'))?ls('tab'):'saga';
 for(const a of document.querySelectorAll('#tabs a'))if(a.dataset.t!=='map')a.onclick=e=>{e.preventDefault();tab=a.dataset.t;ls('tab',tab);
   if(page==='map')location.hash='';else{render();scrollTo(0,0)}};
 const inWorld=c=>!WNAME||(c.worlds||[]).some(x=>x.toLowerCase()===WNAME);
@@ -340,7 +339,7 @@ function renderPlayer(){
 }
 function render(){
   document.body.classList.toggle('mapmode',page==='map');$('mapp').hidden=page!=='map';
-  const t=page==='map'?'map':route&&tab==='world'?'saga':tab;
+  const t=page==='map'?'map':tab;
   document.body.classList.toggle('player',!!route);
   for(const k of TABS)document.body.classList.toggle('t-'+k,t===k);
   for(const a of $('tabs').children)a.classList.toggle('on',a.dataset.t===t);
