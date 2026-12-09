@@ -21,7 +21,8 @@ body{display:flex;flex-direction:column}
 .tb button.x:hover{background:#c42b1c;color:#fff}
 .tb .tab,.tb .seg button{width:auto;height:100%;padding:0 12px;font-family:var(--head);font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--mut);border-bottom:2px solid transparent}
 .tb .updb{display:none;width:auto;height:24px;margin-right:8px;padding:0 12px;border:1px solid var(--gold);border-radius:12px;align-items:center;gap:7px;font-family:var(--head);font-size:10.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--ink);background:var(--gold)}
-.tb .updb.on{display:flex}.tb .updb:hover{background:var(--gold2)}.tb .updb:disabled{opacity:.7}
+.tb .updb.on{display:flex}
+.tb .updb.old{background:var(--ember);border-color:var(--ember)}.tb .updb.old:hover{background:#f0a060}.tb .updb:hover{background:var(--gold2)}.tb .updb:disabled{opacity:.7}
 .tb .updb i{width:6px;height:6px;border-radius:50%;background:var(--ink);animation:pulse 1.6s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.25}}
 .tb .tab.on{color:var(--gold2);border-bottom-color:var(--gold)}
@@ -96,6 +97,7 @@ body.setup #hallp{order:1}body.setup #dirp{order:2}body.setup #warriors{order:3}
 <body>
 <div class="tb" data-tauri-drag-region>
   <div class="ttl" data-tauri-drag-region>Valheim Tracker</div>
+  <button class="updb old" id="oldsrv" title="The group server runs an older version than this app: update its Docker image. Click for details."><span>Server outdated</span></button>
   <button class="updb" id="updtb" title="Install the new version and restart"><i></i><span>Update</span></button>
   <button class="tab" id="tabhall">Hall</button>
   <button class="tab" id="tabset">Settings</button>
@@ -172,11 +174,12 @@ function renderWorld(s){const p=$('worldp'),sel=$('world'),k=s.worlds.join('\n')
 // 'x.y.z' < 'a.b.c'; "dev" and unknown never count as older
 const older=(a,b)=>{const p=v=>v.split('.').map(Number);const x=p(a),y=p(b);if(x.some(isNaN)||y.some(isNaN)||x.length!==3)return false;
   for(let i=0;i<3;i++)if(x[i]!==y[i])return x[i]<y[i];return false};
-function renderServerInfo(s){const d=$('sinfo');d.replaceChildren();if(!s.server.startsWith('Connected'))return;
+function renderServerInfo(s){const d=$('sinfo');d.replaceChildren();$('oldsrv').classList.remove('on');if(!s.server.startsWith('Connected'))return;
   d.append([s.server_world?'world '+s.server_world:'no world on the server: every ticked character is uploaded',
     s.server_version?(s.server_version==='dev'?'dev build':'version '+s.server_version):'old version'].join(' · '));
   // a server without /api/version predates this app; one that names an older release lags behind it
-  if(APPV&&(!s.server_version||older(s.server_version,APPV)))d.append(el('div','warn','The server is older than this app: update its Docker image.'))}
+  const old=!!APPV&&(!s.server_version||older(s.server_version,APPV));$('oldsrv').classList.toggle('on',old);
+  if(old)d.append(el('div','warn','The server is older than this app: update its Docker image.'))}
 function show(s){S=s;
   // whatever changed the view (the switch, saving or clearing the server), the frame must not mix the two
   if(s.view!==lastView){lastView=s.view;reloadHall()}
@@ -236,6 +239,7 @@ async function checkUpdate(manual){const b=$('updchk');if(manual){b.disabled=tru
   catch(e){if(manual)b.textContent='check failed';console.warn('update check',e)}
   if(manual)setTimeout(()=>{b.disabled=false;b.textContent='Check for updates'},3000)}
 $('updchk').onclick=()=>checkUpdate(true);
+$('oldsrv').onclick=()=>{userTab=true;setTab(true);$('hallp').scrollIntoView({block:'nearest'})};
 async function installUpdate(){const b=$('updgo'),t=$('updtb'),l=t.lastChild,was=l.textContent;b.disabled=t.disabled=true;b.textContent=l.textContent='updating…';
   try{await call('install_update')}catch(e){b.disabled=t.disabled=false;b.textContent='Update & restart';l.textContent=was;$('updmsg').textContent='Update failed: '+e;t.title='Update failed: '+e}}
 $('updgo').onclick=$('updtb').onclick=installUpdate;
