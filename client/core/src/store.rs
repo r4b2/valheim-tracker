@@ -162,6 +162,12 @@ impl Store {
         json!({"characters": out, "stale_minutes": stale_secs / 60.0})
     }
 
+    /// The worlds the character's save names; `None` = not ingested (yet).
+    pub fn worlds(&self, name: &str) -> Option<Vec<String>> {
+        let c = self.load(name)?;
+        Some(c["worlds"].as_array().map(|a| a.iter().filter_map(|w| w.as_str().map(str::to_string)).collect()).unwrap_or_default())
+    }
+
     pub fn character(&self, name: &str) -> Option<Vec<u8>> {
         if !valid_name(name) {
             return None;

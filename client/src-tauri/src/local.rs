@@ -35,7 +35,6 @@ fn stale_secs() -> f64 {
 pub fn start(state_dir: PathBuf, preferred: u16) -> io::Result<LocalHall> {
     let store = Arc::new(Store::open(state_dir)?);
     let hall = Arc::new(Hall::new(store, None, None, stale_secs()));
-    hall.set_world_only(true);
     hall.set_loading(true); // until the sync loop's first pass over the folder
     let listener = match preferred {
         0 => TcpListener::bind("127.0.0.1:0")?,

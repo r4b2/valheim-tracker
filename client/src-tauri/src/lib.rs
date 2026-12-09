@@ -22,6 +22,7 @@ use tracker_core::worlds::{list_worlds, worlds_root, WorldDir};
 
 const TICK: Duration = Duration::from_secs(2);
 const HEARTBEAT: Duration = Duration::from_secs(30);
+const SERVER_INFO: Duration = Duration::from_secs(600);
 const SETTLE: Duration = Duration::from_millis(700); // the game writes .fch.new, then renames
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -44,7 +45,7 @@ struct Settings {
 struct CharState {
     name: String,
     selected: bool,
-    /// idle | uploaded | rejected | unreachable | error | paused | off
+    /// idle | uploaded | rejected | unreachable | error | paused | off | elsewhere (never in the server's world)
     status: String,
     message: String,
     last_upload: Option<u64>,
@@ -69,6 +70,11 @@ struct Inner {
     dir: Option<PathBuf>,
     candidates: Vec<String>,
     server: String, // last server check, shown in the UI
+    /// the server's world: None = not asked yet (nothing is uploaded), Some(None) = the server has no world
+    server_world: Option<Option<String>>,
+    server_info_at: Option<Instant>,
+    /// the server's release version, "dev", or "" when it is too old to say
+    server_version: String,
     force: bool,
     local: LocalHall,
     worlds: Vec<String>,
@@ -98,6 +104,8 @@ struct Status {
     view: String,
     worlds: Vec<String>,
     world: String,
+    server_world: String,
+    server_version: String,
 }
 
 fn now() -> u64 {
@@ -280,6 +288,37 @@ fn post(server: &str, token: &str, path: &str, body: &[u8]) -> (u16, String) {
     }
 }
 
+/// (HTTP status, body); status 0 = server unreachable.
+fn get(server: &str, path: &str) -> (u16, String) {
+    let agent: ureq::Agent =
+        ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(15))).http_status_as_error(false).build().into();
+    match agent.get(&format!("{}{}", server.trim().trim_end_matches('/'), path)).call() {
+        Ok(r) => (r.status().as_u16(), r.into_body().read_to_string().unwrap_or_default()),
+        Err(e) => (0, e.to_string()),
+    }
+}
+
+/// The server's world name (`Some(None)`: it has none) and version; `None` when it cannot be reached.
+fn server_info(server: &str) -> Option<(Option<String>, String)> {
+    let (code, body) = get(server, "/api/world");
+    if code != 200 {
+        return None;
+    }
+    let w: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+    let name = w["name"].as_str().filter(|n| !n.is_empty()).map(str::to_string);
+    let (code, body) = get(server, "/api/version");
+    let v: serde_json::Value = if code == 200 { serde_json::from_str(&body).unwrap_or_default() } else { Default::default() };
+    Some((name, v["version"].as_str().unwrap_or_default().to_string()))
+}
+
+/// Why a character stays on this PC: its save does not name the server's world. `None` = upload it
+/// (no world on the server, or not ingested yet: checked again after the ingest).
+fn elsewhere(local: &LocalHall, server_world: &Option<Option<String>>, name: &str) -> Option<String> {
+    let w = server_world.as_ref()?.as_ref()?;
+    let ws = local.hall.store().worlds(name)?;
+    (!ws.iter().any(|x| x.eq_ignore_ascii_case(w))).then(|| format!("never been in {w}, the server's world"))
+}
+
 fn check_server(s: &Settings) -> String {
     if s.server.trim().is_empty() || s.token.is_empty() {
         return "Enter the server address and token.".into();
@@ -371,6 +410,20 @@ fn sync_once(sh: &Shared) {
         reconcile(&local, &files, &settings.excluded);
     }
     let has_server = !settings.server.trim().is_empty() && !settings.token.is_empty();
+    let due = has_server && {
+        let g = lock(sh);
+        g.server_world.is_none() || g.server_info_at.is_none_or(|t| t.elapsed() >= SERVER_INFO)
+    };
+    if due {
+        let info = server_info(&settings.server);
+        let mut g = lock(sh);
+        g.server_info_at = Some(Instant::now());
+        if let Some((w, v)) = info {
+            g.server_world = Some(w);
+            g.server_version = v;
+        }
+    }
+    let server_world = lock(sh).server_world.clone();
     // shortcut: the played character is the most recently saved one, so after switching characters the old one
     // stays online until the game first saves the new one; reading the game's log would tell exactly
     let newest = files
@@ -396,7 +449,26 @@ fn sync_once(sh: &Shared) {
         // the save's time as "last seen": the server counts a character online only without it
         let seen = s.map_or(String::new(), |s| format!("&seen={}", s.0 / 1000));
         let need_ing = s.is_none() || s != ing;
-        let need_up = has_server && (s.is_none() || s != prev);
+        let mut need_up = has_server && (s.is_none() || s != prev);
+        if need_up && server_world.is_none() {
+            // the server's world is unknown (unreachable): upload nothing rather than a solo character
+            need_up = false;
+            let mut g = lock(sh);
+            if let Some(t) = g.tracks.get_mut(&name) {
+                t.st.status = "unreachable".into();
+                t.st.message = "cannot ask the server for its world".into();
+            }
+        }
+        if need_up && !need_ing {
+            if let Some(m) = elsewhere(&local, &server_world, &name) {
+                let mut g = lock(sh);
+                if let Some(t) = g.tracks.get_mut(&name) {
+                    t.st.status = "elsewhere".into();
+                    t.st.message = m;
+                }
+                continue;
+            }
+        }
         if !need_ing && !need_up {
             if has_server && beat.map_or(true, |b| b.elapsed() >= HEARTBEAT) {
                 let playing = newest.as_ref() == Some(&name) && *running.get_or_insert_with(game_running);
@@ -476,6 +548,13 @@ fn sync_once(sh: &Shared) {
         if !need_up {
             continue;
         }
+        if let Some(m) = elsewhere(&local, &server_world, &name) {
+            let mut g = lock(sh);
+            let Some(t) = g.tracks.get_mut(&name) else { continue };
+            t.st.status = "elsewhere".into();
+            t.st.message = m;
+            continue;
+        }
         let (code, m) = post(&settings.server, &settings.token, &format!("/upload?name={q}{seen}"), &body);
         let mut g = lock(sh);
         let Some(t) = g.tracks.get_mut(&name) else { continue };
@@ -536,6 +615,8 @@ fn status(sh: &Shared) -> Status {
         view: effective_view(&g.settings).to_string(),
         worlds: g.worlds.clone(),
         world: g.world.clone(),
+        server_world: g.server_world.clone().flatten().unwrap_or_default(),
+        server_version: g.server_version.clone(),
     }
 }
 
@@ -575,6 +656,8 @@ async fn save_server(server: String, token: String, sh: State<'_, Shared>) -> Re
         g.settings.server = server.trim().trim_end_matches('/').to_string();
         g.settings.token = token.trim().to_string();
         g.force = true;
+        g.server_world = None; // another server: ask it for its world before uploading anything
+        g.server_version.clear();
         apply_mode(&g);
         save(&g)?;
         g.settings.clone()
@@ -784,6 +867,9 @@ pub fn run() {
                 dir: None,
                 candidates: Vec::new(),
                 server: String::new(),
+                server_world: None,
+                server_info_at: None,
+                server_version: String::new(),
                 force: false,
                 local,
                 worlds: Vec::new(),
@@ -857,6 +943,9 @@ mod tests {
             dir: None,
             candidates: Vec::new(),
             server: String::new(),
+            server_world: None,
+            server_info_at: None,
+            server_version: String::new(),
             force: false,
             local: local::start(base.join("state"), 0).unwrap(),
             worlds: Vec::new(),
@@ -864,6 +953,18 @@ mod tests {
             world_path: None,
             gen: 0,
         }))
+    }
+
+    #[test]
+    fn only_characters_seen_in_the_servers_world_are_uploaded() {
+        let lh = local::start(tmp("elsewhere"), 0).unwrap();
+        let save = local::support::FchBuilder::new(47).dict(0, "worlds", "Solo", 3.0).build();
+        lh.hall.store().ingest("A", &save, 0.0).unwrap();
+        let w = |n: &str| Some(Some(n.to_string()));
+        assert!(elsewhere(&lh, &w("Midgard"), "A").is_some_and(|m| m.contains("Midgard")));
+        assert_eq!(elsewhere(&lh, &w("SOLO"), "A"), None);
+        assert_eq!(elsewhere(&lh, &Some(None), "A"), None); // the server has no world: upload
+        assert_eq!(elsewhere(&lh, &w("Midgard"), "B"), None); // not ingested yet: checked after the ingest
     }
 
     fn folder(tag: &str, names: &[&str]) -> PathBuf {

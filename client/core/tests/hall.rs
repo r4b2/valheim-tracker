@@ -191,10 +191,9 @@ fn serve_passes_the_host_header() {
     assert_eq!(v["host"], "evil.example");
 }
 
-fn names(h: &Hall) -> (Vec<String>, bool) {
+fn names(h: &Hall) -> Vec<String> {
     let v = json(&call(h, "GET", "/api/characters", "", None, b""));
-    let n = v["characters"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap().to_string()).collect();
-    (n, v["world_only"] == true)
+    v["characters"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap().to_string()).collect()
 }
 
 fn upload_in(h: &Hall, name: &str, world: &str) {
@@ -203,28 +202,20 @@ fn upload_in(h: &Hall, name: &str, world: &str) {
 }
 
 #[test]
-fn world_only_without_a_world_lists_everyone() {
-    let h = hall("wonly-none", None);
+fn characters_from_other_worlds_are_listed_with_their_worlds() {
+    // the dashboard dims them and says where they have been, rather than the Hall hiding them
+    let h = hall("worlds", None);
     upload_in(&h, "A", "roota");
     upload_in(&h, "B", "savheim");
-    h.set_world_only(true);
-    assert_eq!(names(&h), (vec!["A".to_string(), "B".to_string()], false));
+    assert_eq!(names(&h), vec!["A".to_string(), "B".to_string()]);
+    assert_eq!(h.store().worlds("B"), Some(vec!["savheim".to_string()]));
+    assert_eq!(h.store().worlds("C"), None);
 }
 
 #[test]
-fn world_only_lists_the_shown_worlds_characters() {
-    let Some(g) = support::golden_dir() else { return };
-    let manifest: Value = serde_json::from_slice(&std::fs::read(g.join("manifest.json")).unwrap()).unwrap();
-    let dir = PathBuf::from(manifest["world"].as_str().unwrap());
-    let h = hall("wonly", Some(dir));
-    let wname = json(&call(&h, "GET", "/api/world", "", None, b""))["name"].as_str().unwrap().to_uppercase();
-    upload_in(&h, "In", &wname);
-    upload_in(&h, "Out", "elsewhere");
-    assert_eq!(names(&h).0.len(), 2);
-    h.set_world_only(true);
-    assert_eq!(names(&h), (vec!["In".to_string()], true));
-    h.set_world_only(false);
-    assert_eq!(names(&h).0.len(), 2);
+fn version_endpoint() {
+    let h = hall("version", None);
+    assert!(json(&call(&h, "GET", "/api/version", "", None, b""))["version"].is_string());
 }
 
 #[test]
