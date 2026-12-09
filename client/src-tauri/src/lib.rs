@@ -795,16 +795,30 @@ struct UpdateInfo {
     current: String,
     /// newest version if it is newer than the running one
     available: Option<String>,
+    /// a local build (dev or `tauri build` here): never checks for or installs updates
+    local: bool,
+}
+
+/// Local builds keep tauri.conf.json's placeholder version; CI stamps the release version into it.
+fn local_build(app: &AppHandle) -> bool {
+    app.package_info().version.to_string() == "0.1.0"
 }
 
 #[tauri::command]
 async fn check_update(app: AppHandle) -> Result<UpdateInfo, String> {
+    let current = app.package_info().version.to_string();
+    if local_build(&app) {
+        return Ok(UpdateInfo { current, available: None, local: true });
+    }
     let u = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
-    Ok(UpdateInfo { current: app.package_info().version.to_string(), available: u.map(|u| u.version) })
+    Ok(UpdateInfo { current, available: u.map(|u| u.version), local: false })
 }
 
 #[tauri::command]
 async fn install_update(app: AppHandle) -> Result<(), String> {
+    if local_build(&app) {
+        return Err("local build: updates are off".into());
+    }
     let u = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
     let Some(u) = u else { return Ok(()) };
     u.download_and_install(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;

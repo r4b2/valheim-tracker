@@ -176,7 +176,7 @@ function renderServerInfo(s){const d=$('sinfo');d.replaceChildren();if(!s.server
   d.append([s.server_world?'world '+s.server_world:'no world on the server: every ticked character is uploaded',
     s.server_version?(s.server_version==='dev'?'dev build':'version '+s.server_version):'old version'].join(' · '));
   // a server without /api/version predates this app; one that names an older release lags behind it
-  if(APPV&&(!s.server_version||older(s.server_version,APPV)))d.append(el('div','warn',`The server is older than this app (v${APPV}): update its Docker image.`))}
+  if(APPV&&(!s.server_version||older(s.server_version,APPV)))d.append(el('div','warn','The server is older than this app: update its Docker image.'))}
 function show(s){S=s;
   // whatever changed the view (the switch, saving or clearing the server), the frame must not mix the two
   if(s.view!==lastView){lastView=s.view;reloadHall()}
@@ -229,6 +229,7 @@ $('autostart').onchange=async e=>{try{e.target.checked=await call('set_autostart
 for(const id of ['server','token'])$(id).addEventListener('keydown',e=>{if(e.key==='Enter')$('save').click()});
 async function checkUpdate(manual){const b=$('updchk');if(manual){b.disabled=true;b.textContent='checking…'}
   try{const u=await call('check_update');
+    if(u.local){b.hidden=true;return}
     if(u.available){$('updmsg').textContent='Version '+u.available+' is available.';$('upd').classList.add('on');
       $('updtb').classList.add('on');$('updtb').lastChild.textContent='Update to '+u.available}
     else if(manual)b.textContent='up to date'}
