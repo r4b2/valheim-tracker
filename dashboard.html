@@ -307,7 +307,7 @@ for(const a of document.querySelectorAll('#tabs a'))if(a.dataset.t!=='map')a.onc
 const inWorld=c=>!WNAME||(c.worlds||[]).some(x=>x.toLowerCase()===WNAME);
 
 function renderWorld(w){
-  const p=$('worldp');if(!w||w.error){p.hidden=!w;if(w&&w.error)$('world').replaceChildren(el('div','wmeta','World not readable: '+w.error));return}
+  const p=$('worldp');if(!w||w.error){p.hidden=!w;if(w&&w.error)$('world').replaceChildren(el('div','wmeta',w.error==='no world folder configured'?'No world chosen.':'World not readable: '+w.error));return}
   p.hidden=false;const r=$('world');r.replaceChildren();
   const a=el('div');a.append(el('div','wname',w.name),el('div','wmeta',`Day ${w.day} · seed ${w.seed} · save #${w.save} · ${ago(w.save_mtime)}`));
   const ch=el('div','chips'),m=w.modifiers||{};

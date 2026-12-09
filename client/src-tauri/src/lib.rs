@@ -32,10 +32,13 @@ struct Settings {
     token: String,
     /// empty = detect automatically
     dir: String,
-    /// characters NOT to sync; new characters are synced by default
+    /// characters uploaded to the server; new ones are not. `None` = settings from before this list (migrated
+    /// on the first tick from `excluded`)
+    included: Option<Vec<String>>,
+    /// before `included`: characters NOT to sync. Only read to migrate.
     excluded: Vec<String>,
     paused: bool,
-    /// world folder name for the Hall's map; empty = the newest
+    /// world folder the My PC view shows; empty = none chosen
     world: String,
     /// "local" | "group"; empty = group when a server is set, else local
     view: String,
@@ -57,8 +60,6 @@ struct Track {
     sig: Option<(u64, u64)>,
     /// signature of the last file handed to the local Hall
     ing: Option<(u64, u64)>,
-    /// removed from the local Hall (deselected) since it was last selected
-    purged: bool,
     beat: Option<Instant>,
     st: CharState,
 }
@@ -222,7 +223,7 @@ fn read_worlds(dir: Option<&Path>) -> Vec<WorldDir> {
 /// Cheap: no file reads, `list` comes from `read_worlds` made outside the lock.
 fn refresh_worlds(g: &mut Inner, list: &[WorldDir]) {
     g.worlds = list.iter().map(|w| w.name.clone()).collect();
-    let chosen = list.iter().find(|w| w.name == g.settings.world).or(list.first());
+    let chosen = list.iter().find(|w| w.name == g.settings.world);
     g.world = chosen.map(|w| w.name.clone()).unwrap_or_default();
     let path = chosen.map(|w| w.path.clone());
     if path != g.world_path {
@@ -334,8 +335,13 @@ fn check_server(s: &Settings) -> String {
 
 // ---- the sync loop ---------------------------------------------------------------------------
 
+/// Whether the character is uploaded to the server (ticked under Warriors).
+fn included(s: &Settings, name: &str) -> bool {
+    s.included.as_ref().is_some_and(|v| v.iter().any(|x| x == name))
+}
+
 fn sync_once(sh: &Shared) {
-    let (settings, force, gen) = {
+    let (mut settings, force, gen) = {
         let mut g = lock(sh);
         let f = g.force;
         g.force = false;
@@ -365,33 +371,38 @@ fn sync_once(sh: &Shared) {
                 keep
             });
         }
+        if g.settings.included.is_none() && listing.is_some() {
+            // settings from before opt-in: keep uploading what was uploaded, and keep showing the newest world
+            let g = &mut *g;
+            g.settings.included =
+                Some(files.iter().map(|(n, _)| n.clone()).filter(|n| !g.settings.excluded.contains(n)).collect());
+            g.settings.excluded.clear();
+            if g.settings.world.is_empty() {
+                g.settings.world = world_list.first().map(|w| w.name.clone()).unwrap_or_default();
+            }
+            let _ = save(g);
+            settings = g.settings.clone();
+        }
         refresh_worlds(&mut g, &world_list);
         apply_mode(&g);
         for (n, p) in &files {
             let t = g.tracks.entry(n.clone()).or_insert_with(|| Track {
                 sig: None,
                 ing: None,
-                purged: false,
                 beat: None,
                 st: CharState { name: n.clone(), status: "idle".into(), ..Default::default() },
             });
-            t.st.selected = !settings.excluded.contains(n);
+            t.st.selected = included(&settings, n);
             t.st.modified = sig(p).map(|s| s.0 / 1000);
             if force {
                 t.sig = None;
                 t.ing = None;
             }
-            if t.st.selected {
-                t.purged = false;
-            } else {
+            if !t.st.selected {
+                // still in the My PC view; only the upload is off
                 t.st.status = "off".into();
                 t.st.message.clear();
                 t.sig = None;
-                t.ing = None;
-                if !settings.paused && !t.purged {
-                    to_remove.push(n.clone());
-                    t.purged = true;
-                }
             }
             if t.st.selected && settings.paused {
                 t.st.status = "paused".into();
@@ -407,7 +418,7 @@ fn sync_once(sh: &Shared) {
         return;
     }
     if listing.is_some() {
-        reconcile(&local, &files, &settings.excluded);
+        reconcile(&local, &files);
     }
     let has_server = !settings.server.trim().is_empty() && !settings.token.is_empty();
     let due = has_server && {
@@ -428,7 +439,7 @@ fn sync_once(sh: &Shared) {
     // stays online until the game first saves the new one; reading the game's log would tell exactly
     let newest = files
         .iter()
-        .filter(|(n, _)| !settings.excluded.contains(n))
+        .filter(|(n, _)| included(&settings, n))
         .max_by_key(|(_, p)| sig(p).map(|s| s.0))
         .map(|(n, _)| n.clone());
     let mut running = None; // checked at most once a tick, and only when a heartbeat is due
@@ -441,15 +452,12 @@ fn sync_once(sh: &Shared) {
             let Some(t) = g.tracks.get(&name) else { continue };
             (t.st.selected, t.sig, t.ing, t.beat)
         };
-        if !selected {
-            continue;
-        }
         let s = sig(&path);
         let q = urlenc(&name);
         // the save's time as "last seen": the server counts a character online only without it
         let seen = s.map_or(String::new(), |s| format!("&seen={}", s.0 / 1000));
         let need_ing = s.is_none() || s != ing;
-        let mut need_up = has_server && (s.is_none() || s != prev);
+        let mut need_up = selected && has_server && (s.is_none() || s != prev);
         if need_up && server_world.is_none() {
             // the server's world is unknown (unreachable): upload nothing rather than a solo character
             need_up = false;
@@ -470,7 +478,7 @@ fn sync_once(sh: &Shared) {
             }
         }
         if !need_ing && !need_up {
-            if has_server && beat.map_or(true, |b| b.elapsed() >= HEARTBEAT) {
+            if selected && has_server && beat.map_or(true, |b| b.elapsed() >= HEARTBEAT) {
                 let playing = newest.as_ref() == Some(&name) && *running.get_or_insert_with(game_running);
                 let seen = if playing { "" } else { &seen };
                 let (code, m) = post(&settings.server, &settings.token, &format!("/heartbeat?name={q}{seen}"), &[]);
@@ -530,7 +538,7 @@ fn sync_once(sh: &Shared) {
             }
             let Some(t) = g.tracks.get_mut(&name) else { continue };
             t.ing = s; // a bad file is retried when it changes
-            if !has_server {
+            if !has_server || !selected {
                 match r {
                     Ok(()) => {
                         if t.st.status == "rejected" || t.st.status == "error" {
@@ -589,12 +597,12 @@ fn sync_once(sh: &Shared) {
     }
 }
 
-/// Removes from the local Hall every character that is not a selected file of the folder just listed: catches
-/// what the track diffing cannot see (files gone while the app was closed or paused, a folder change racing a tick).
-fn reconcile(local: &LocalHall, files: &[(String, PathBuf)], excluded: &[String]) {
+/// Removes from the local Hall every character that is not a file of the folder just listed: catches what the
+/// track diffing cannot see (files gone while the app was closed or paused, a folder change racing a tick).
+fn reconcile(local: &LocalHall, files: &[(String, PathBuf)]) {
     let store = local.hall.store();
     for n in store.names() {
-        if !files.iter().any(|(f, _)| *f == n && !excluded.contains(f)) {
+        if !files.iter().any(|(f, _)| *f == n) {
             store.remove(&n);
         }
     }
@@ -679,9 +687,10 @@ async fn test_server(sh: State<'_, Shared>) -> Result<Status, String> {
 fn set_selected(name: String, on: bool, sh: State<Shared>) -> Result<Status, String> {
     {
         let mut g = lock(&sh);
-        g.settings.excluded.retain(|n| n != &name);
-        if !on {
-            g.settings.excluded.push(name);
+        let v = g.settings.included.get_or_insert_with(Vec::new);
+        v.retain(|n| n != &name);
+        if on {
+            v.push(name);
         }
         save(&g)?;
     }
@@ -861,8 +870,11 @@ pub fn run() {
         .plugin(nav_guard())
         .setup(|app| {
             let config = app.path().app_config_dir()?.join("settings.json");
-            let settings: Settings =
-                fs::read(&config).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+            // a first start ticks no character and chooses no world
+            let settings: Settings = fs::read(&config)
+                .ok()
+                .and_then(|b| serde_json::from_slice(&b).ok())
+                .unwrap_or_else(|| Settings { included: Some(Vec::new()), ..Default::default() });
             let data = app.path().app_data_dir()?;
             // everything in it is derived from the save files and re-ingested on the first tick (`ing` starts
             // empty): starting from nothing drops characters whose files went away while the app was closed
@@ -1023,6 +1035,23 @@ mod tests {
     }
 
     #[test]
+    fn uploads_are_opt_in_and_old_settings_keep_theirs() {
+        let a = folder("optin", &["A1", "A2"]);
+        // settings from before opt-in: what was not excluded stays ticked
+        let sh = shared("optin-old", &a);
+        lock(&sh).settings.excluded = vec!["A2".into()];
+        sync_once(&sh);
+        assert_eq!(lock(&sh).settings.included, Some(vec!["A1".to_string()]));
+        assert!(lock(&sh).settings.excluded.is_empty());
+        // a first start: nothing ticked, everyone still in the My PC view
+        let sh = shared("optin-new", &a);
+        lock(&sh).settings.included = Some(Vec::new());
+        sync_once(&sh);
+        assert!(lock(&sh).tracks.values().all(|t| !t.st.selected));
+        assert_eq!(stored(&sh), vec!["A1".to_string(), "A2".to_string()]);
+    }
+
+    #[test]
     fn ticks_reconcile_the_local_hall_with_the_folder() {
         let a = folder("ra", &["A1", "A2"]);
         let sh = shared("rec", &a);
@@ -1044,10 +1073,11 @@ mod tests {
         lock(&sh).tracks.clear();
         sync_once(&sh);
         assert_eq!(stored(&sh), vec!["A1".to_string()]);
-        // excluded characters are not kept either
-        lock(&sh).settings.excluded = vec!["A1".into()];
+        // an unticked character is only not uploaded: it stays in the My PC view
+        lock(&sh).settings.included = Some(Vec::new());
         sync_once(&sh);
-        assert!(stored(&sh).is_empty());
+        assert_eq!(stored(&sh), vec!["A1".to_string()]);
+        assert!(!lock(&sh).tracks["A1"].st.selected);
     }
 
     #[test]

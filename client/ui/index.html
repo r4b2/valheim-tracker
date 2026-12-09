@@ -67,6 +67,8 @@ li.off .nm{color:var(--mut)}
 .dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:6px;background:var(--mut);vertical-align:middle}
 .s-uploaded .dot{background:var(--ok);box-shadow:0 0 6px var(--ok)}.s-idle .dot{background:var(--frost)}
 .s-rejected .dot,.s-error .dot{background:var(--bad)}.s-unreachable .dot{background:var(--ember)}.s-paused .dot,.s-off .dot,.s-elsewhere .dot{background:#5a5348}
+/* without a server there is nothing to upload: no ticks */
+body.noserver #chars input[type=checkbox]{visibility:hidden}body.noserver li.s-off .st b{display:none}body.noserver li.off .nm{color:inherit}
 input[type=checkbox]{accent-color:var(--gold);width:16px;height:16px}
 .empty{color:var(--mut);font-style:italic;padding:8px 0}
 .foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
@@ -153,7 +155,7 @@ body.setup #hallp{order:1}body.setup #dirp{order:2}body.setup #warriors{order:3}
 const T=window.__TAURI__,call=(c,a)=>T.core.invoke(c,a),$=id=>document.getElementById(id);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const ago=t=>{if(!t)return'';const s=Date.now()/1000-t;return s<60?'just now':s<5400?Math.round(s/60)+' min ago':s<172800?Math.round(s/3600)+' h ago':Math.round(s/86400)+' d ago'};
-const LABEL={elsewhere:'stays on this PC',idle:'waiting for a change',uploaded:'uploaded',rejected:'rejected by the server',unreachable:'server unreachable, retrying',error:'error',paused:'paused',off:'not synced'};
+const LABEL={elsewhere:'stays on this PC',off:'not uploaded',idle:'waiting for a change',uploaded:'uploaded',rejected:'rejected by the server',unreachable:'server unreachable, retrying',error:'error',paused:'paused'};
 let APPV='',S=null,edited=false,userTab=false,autoTab=false,lastView=null;
 const reloadHall=()=>{$('hall').src=S.hall_url};
 function setTab(settings){document.body.classList.toggle('vh',!settings);
@@ -167,7 +169,7 @@ function renderWorld(s){const p=$('worldp'),sel=$('world'),k=s.worlds.join('\n')
   if(sel.dataset.k!==k){sel.dataset.k=k;sel.replaceChildren();
     if(!s.worlds.length){sel.hidden=true;$('worldnote').textContent='No 1.0 world found next to the characters folder.';return}
     sel.hidden=false;$('worldnote').textContent='';
-    const o=el('option','','newest');o.value='';sel.append(o);
+    const o=el('option','','choose a world…');o.value='';sel.append(o);
     for(const w of s.worlds){const x=el('option','',w);x.value=w;sel.append(x)}
     sel.value=s.world}}
 
@@ -186,6 +188,7 @@ function show(s){S=s;
   // Settings until a folder is known, then the Hall once (the first status can come before the first tick)
   if(!userTab&&!autoTab){if(s.dir){autoTab=true;setTab(false)}else setTab(true)}
   $('seg').classList.toggle('on',!!s.settings.server);$('vlocal').classList.toggle('on',s.view==='local');$('vgroup').classList.toggle('on',s.view==='group');
+  document.body.classList.toggle('noserver',!s.settings.server);
   renderWorld(s);renderServerInfo(s);
 document.body.classList.toggle('setup',!s.server.startsWith('Connected')||!s.dir);
   if(!edited){$('server').value=s.settings.server;$('token').value=s.settings.token}
@@ -205,7 +208,7 @@ function renderChars(s){const ul=$('chars');
   const seen=new Set();let prev=null;
   for(const ch of s.chars){seen.add(ch.name);let r=rows.get(ch.name);
     if(!r){const li=el('li'),cb=el('input'),mid=el('div'),nm=el('div','nm',ch.name),st=el('div','st'),dot=el('span','dot'),lab=el('b'),msg=document.createTextNode(''),right=el('div','st');
-      cb.type='checkbox';cb.title='sync this character';
+      cb.type='checkbox';cb.title='upload this character to the group server';
       cb.onchange=()=>{li.classList.toggle('off',!cb.checked);pending++;call('set_selected',{name:ch.name,on:cb.checked}).then(show).finally(()=>pending--)};
       st.append(dot,lab,msg);mid.append(nm,st);li.append(cb,mid,right);
       r={li,cb,lab,msg,right};rows.set(ch.name,r)}
