@@ -263,18 +263,19 @@ fn urlenc(s: &str) -> String {
 
 /// (HTTP status, message); status 0 = server unreachable.
 fn post(server: &str, token: &str, path: &str, body: &[u8]) -> (u16, String) {
-    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(15)).build();
+    let agent: ureq::Agent =
+        ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(15))).http_status_as_error(false).build().into();
     let url = format!("{}{}", server.trim().trim_end_matches('/'), path);
-    let req = agent.post(&url).set("X-Token", token).set("Content-Type", "application/octet-stream");
+    let req = agent.post(&url).header("X-Token", token).header("Content-Type", "application/octet-stream");
     let msg = |text: String| {
         serde_json::from_str::<serde_json::Value>(&text)
             .ok()
             .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_string))
             .unwrap_or(text)
     };
-    match req.send_bytes(body) {
-        Ok(r) => (r.status(), String::new()),
-        Err(ureq::Error::Status(c, r)) => (c, msg(r.into_string().unwrap_or_default())),
+    match req.send(body) {
+        Ok(r) if r.status().is_success() => (r.status().as_u16(), String::new()),
+        Ok(r) => (r.status().as_u16(), msg(r.into_body().read_to_string().unwrap_or_default())),
         Err(e) => (0, e.to_string()),
     }
 }

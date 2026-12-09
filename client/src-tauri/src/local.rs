@@ -101,19 +101,17 @@ fn proxy(server: &str, req: &Request) -> Response {
     }
     let base = server.trim().trim_end_matches('/');
     let url = if req.query.is_empty() { format!("{base}{}", req.path) } else { format!("{base}{}?{}", req.path, req.query) };
-    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(15)).build();
-    let done = |status: u16, r: ureq::Response| {
-        let content_type = static_type(r.content_type());
+    let agent: ureq::Agent =
+        ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(15))).http_status_as_error(false).build().into();
+    let done = |r: ureq::http::Response<ureq::Body>| {
+        let status = r.status().as_u16();
+        let content_type = static_type(r.body().mime_type().unwrap_or("text/plain"));
         let mut body = Vec::new();
-        std::io::Read::read_to_end(&mut r.into_reader(), &mut body).ok()?;
+        // into_reader has no size cap, unlike read_to_vec's 10 MB default
+        std::io::Read::read_to_end(&mut r.into_body().into_reader(), &mut body).ok()?;
         Some(Response { status, content_type, body, cache: req.path.starts_with("/fonts/") })
     };
-    let res = match agent.get(&url).call() {
-        Ok(r) => done(r.status(), r),
-        Err(ureq::Error::Status(code, r)) => done(code, r),
-        Err(_) => None,
-    };
-    res.unwrap_or_else(|| unreachable_page(base))
+    agent.get(&url).call().ok().and_then(done).unwrap_or_else(|| unreachable_page(base))
 }
 
 #[cfg(test)]
@@ -138,9 +136,9 @@ mod tests {
     fn local_hall_refuses_uploads() {
         let lh = start(tmp(), 0).unwrap();
         assert!(lh.url().starts_with("http://127.0.0.1:"));
-        let r = ureq::post(&format!("{}upload?name=A", lh.url())).set("X-Token", "anything").send_bytes(b"x");
+        let r = ureq::post(&format!("{}upload?name=A", lh.url())).header("X-Token", "anything").send(b"x");
         match r {
-            Err(ureq::Error::Status(403, _)) => {}
+            Err(ureq::Error::StatusCode(403)) => {}
             other => panic!("expected 403, got {:?}", other.map(|r| r.status())),
         }
     }
@@ -149,13 +147,13 @@ mod tests {
     fn refuses_foreign_host() {
         let lh = start(tmp(), 0).unwrap();
         for host in ["evil.example", "evil.example:80", "127.0.0.1", "127.0.0.1:1"] {
-            match ureq::get(&format!("{}api/characters", lh.url())).set("Host", host).call() {
-                Err(ureq::Error::Status(403, _)) => {}
+            match ureq::get(&format!("{}api/characters", lh.url())).header("Host", host).call() {
+                Err(ureq::Error::StatusCode(403)) => {}
                 other => panic!("{host}: expected 403, got {:?}", other.map(|r| r.status())),
             }
         }
         for host in [format!("127.0.0.1:{}", lh.port), format!("localhost:{}", lh.port)] {
-            assert_eq!(ureq::get(&format!("{}api/characters", lh.url())).set("Host", &host).call().unwrap().status(), 200);
+            assert_eq!(ureq::get(&format!("{}api/characters", lh.url())).header("Host", &host).call().unwrap().status(), 200);
         }
     }
 
@@ -188,10 +186,10 @@ mod tests {
         let lh = start(tmp(), 0).unwrap();
         *lh.mode.write().unwrap() = Mode::Group { server: format!("http://127.0.0.1:{port}/") };
         let r = ureq::get(&format!("{}api/world?a=1", lh.url())).call().unwrap();
-        assert_eq!(r.content_type(), "application/json");
-        assert_eq!(r.into_string().unwrap(), r#"{"x":1}"#);
+        assert_eq!(r.body().mime_type(), Some("application/json"));
+        assert_eq!(r.into_body().read_to_string().unwrap(), r#"{"x":1}"#);
         match ureq::get(&format!("{}api/nope", lh.url())).call() {
-            Err(ureq::Error::Status(404, _)) => {}
+            Err(ureq::Error::StatusCode(404)) => {}
             other => panic!("expected 404 passthrough, got {:?}", other.map(|r| r.status())),
         }
         // a request target that is not an origin-form path must not change the upstream host
@@ -203,8 +201,8 @@ mod tests {
             let _ = c.read_to_string(&mut out);
             assert!(out.starts_with("HTTP/1.1 404"), "{target}: {out}");
         }
-        match ureq::post(&format!("{}api/world", lh.url())).send_bytes(b"") {
-            Err(ureq::Error::Status(404, _)) => {}
+        match ureq::post(&format!("{}api/world", lh.url())).send(b"") {
+            Err(ureq::Error::StatusCode(404)) => {}
             other => panic!("expected 404 for POST, got {:?}", other.map(|r| r.status())),
         }
     }
@@ -213,13 +211,12 @@ mod tests {
     fn proxy_unreachable_gives_502_page() {
         let lh = start(tmp(), 0).unwrap();
         *lh.mode.write().unwrap() = Mode::Group { server: "http://127.0.0.1:1".into() };
-        match ureq::get(&lh.url()).call() {
-            Err(ureq::Error::Status(502, r)) => {
-                assert_eq!(r.content_type(), "text/html");
-                assert!(r.into_string().unwrap().contains("Cannot reach the group's server"));
-            }
-            other => panic!("expected 502, got {:?}", other.map(|r| r.status())),
-        }
+        // ureq 3 drops the body of an error status unless statuses are returned as Ok
+        let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
+        let r = agent.get(&lh.url()).call().unwrap();
+        assert_eq!(r.status(), 502);
+        assert_eq!(r.body().mime_type(), Some("text/html"));
+        assert!(r.into_body().read_to_string().unwrap().contains("Cannot reach the group's server"));
     }
 
     #[test]
@@ -228,7 +225,7 @@ mod tests {
         // a minimal hand-built save (FchBuilder from core's test support), not a golden
         lh.hall.store().ingest("A", &support::FchBuilder::new(47).build(), 1.0).unwrap();
         let v: serde_json::Value =
-            serde_json::from_str(&ureq::get(&format!("{}api/characters", lh.url())).call().unwrap().into_string().unwrap()).unwrap();
+            serde_json::from_str(&ureq::get(&format!("{}api/characters", lh.url())).call().unwrap().into_body().read_to_string().unwrap()).unwrap();
         assert_eq!(v["characters"][0]["name"], "A");
     }
 }

@@ -121,14 +121,14 @@ fn serve_roundtrip() {
     let port = l.local_addr().unwrap().port();
     std::thread::spawn(move || tracker_core::serve::serve(l, Arc::new(move |r| h.handle(r))));
     let base = format!("http://127.0.0.1:{port}");
-    let v: Value = serde_json::from_str(&ureq::get(&format!("{base}/api/characters")).call().unwrap().into_string().unwrap()).unwrap();
+    let v: Value = serde_json::from_str(&ureq::get(&format!("{base}/api/characters")).call().unwrap().into_body().read_to_string().unwrap()).unwrap();
     assert!(v.get("characters").is_some());
-    let up = ureq::post(&format!("{base}/upload?name=Ragnar%20Lodbrok")).set("X-Token", "t").send_bytes(&FchBuilder::new(47).build()).unwrap();
+    let up = ureq::post(&format!("{base}/upload?name=Ragnar%20Lodbrok")).header("X-Token", "t").send(&FchBuilder::new(47).build()).unwrap();
     assert_eq!(up.status(), 200);
-    let r = ureq::post(&format!("{base}/upload?name=A")).set("X-Token", "bad").send_bytes(b"x");
-    assert!(matches!(r, Err(ureq::Error::Status(403, _))));
+    let r = ureq::post(&format!("{base}/upload?name=A")).header("X-Token", "bad").send(b"x");
+    assert!(matches!(r, Err(ureq::Error::StatusCode(403))));
     let font = ureq::get(&format!("{base}/fonts/cinzel.woff2")).call().unwrap();
-    assert_eq!(font.header("Cache-Control"), Some("public, max-age=86400"));
+    assert_eq!(font.headers().get("Cache-Control").unwrap(), "public, max-age=86400");
 }
 
 #[test]
@@ -185,9 +185,9 @@ fn serve_passes_the_host_header() {
         tracker_core::serve::serve(l, Arc::new(|r: &Request| Response::json(200, &serde_json::json!({ "host": r.host }))))
     });
     let base = format!("http://127.0.0.1:{port}");
-    let v: Value = serde_json::from_str(&ureq::get(&base).call().unwrap().into_string().unwrap()).unwrap();
+    let v: Value = serde_json::from_str(&ureq::get(&base).call().unwrap().into_body().read_to_string().unwrap()).unwrap();
     assert_eq!(v["host"], format!("127.0.0.1:{port}"));
-    let v: Value = serde_json::from_str(&ureq::get(&base).set("Host", "evil.example").call().unwrap().into_string().unwrap()).unwrap();
+    let v: Value = serde_json::from_str(&ureq::get(&base).header("Host", "evil.example").call().unwrap().into_body().read_to_string().unwrap()).unwrap();
     assert_eq!(v["host"], "evil.example");
 }
 
