@@ -70,7 +70,7 @@ Character files live on each player's PC (`%USERPROFILE%\AppData\LocalLow\IronGa
 
 ## Releases
 
-Automatic on every push to `main` (`.github/workflows/build.yml`): the server image and the app are built together. When the commits since the last release include `feat:` (minor) or `fix:` / `chore:` (patch), semantic-release tags `vX.Y.Z`, publishes the image as `:X.Y.Z` and `:latest`, creates the GitHub release with the installers and notes (`CHANGELOG.md` is frozen at 1.10.1; later notes live in the releases). `docs:` / `ci:` commits only build.
+Manual (`.github/workflows/build.yml`): every push to `main` builds the server image and the app; to release, run the *build* workflow on `main` from the Actions tab (or `gh workflow run build.yml --ref main`). When the commits since the last release include `feat:` (minor) or `fix:` / `chore:` (patch), semantic-release tags `vX.Y.Z`, publishes the image as `:X.Y.Z` and `:latest`, creates the GitHub release with the installers and notes (`CHANGELOG.md` is frozen at 1.10.1; later notes live in the releases). `docs:` / `ci:` commits only build.
 
 ## Development
 
