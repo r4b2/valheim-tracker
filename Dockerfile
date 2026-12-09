@@ -12,6 +12,9 @@ COPY gamedata.json stat_map.json stat_names.json names.json location_names.json 
 COPY fonts fonts
 COPY client client
 WORKDIR /src/client
+# the release version for /api/version (empty on non-release builds: "dev")
+ARG TRACKER_VERSION
+ENV TRACKER_VERSION=$TRACKER_VERSION
 RUN case "$TARGETARCH" in \
       amd64) T=x86_64-unknown-linux-musl ;; \
       arm64) T=aarch64-unknown-linux-musl ;; \

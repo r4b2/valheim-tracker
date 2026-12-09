@@ -20,7 +20,6 @@ body{margin:0;color:var(--parch);font:15px/1.5 var(--body);min-height:100vh;
    radial-gradient(800px 400px at 90% 100%,#2b1a10 0%,transparent 70%),
    repeating-linear-gradient(135deg,rgba(255,255,255,.012) 0 2px,transparent 2px 6px),var(--ink)}
 main{max-width:1240px;margin:0 auto;padding:20px 16px 4px}
-.rune{color:var(--gold);letter-spacing:.35em;font-size:13px;opacity:.8}
 .panel{background:linear-gradient(180deg,var(--wood2),var(--wood));border:1px solid var(--line);border-radius:10px;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 6px 18px rgba(0,0,0,.45);padding:14px 16px;margin-bottom:16px}
 .panel h2{margin:0 0 10px;font-family:var(--head);font-size:13px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--gold)}
 button{font:inherit;color:var(--parch);cursor:pointer}
@@ -242,7 +241,7 @@ const CATS=[
  ['Legacy',['GrindDays','KingsQueens','ChildOfOdin']]];
 const catOf=api=>(CATS.find(c=>c[1].includes(api))||['Other'])[0];
 let route=null,page='hall';
-let hl=false,wonly=false,WNAME='',ACH=[],chars=[],sel=new Set(),first=true,full={},stale=10,lost='';
+let hl=false,WNAME='',ACH=[],chars=[],sel=new Set(),first=true,full={},stale=10,lost='';
 let view=ls('view')||'cards',flt=new Set(JSON.parse(ls('flt')||'[]')),q=(ss('q')||'').toLowerCase(),open=null,dq='';
 function ls(k,v){try{if(v===undefined)return localStorage.getItem('vh_'+k);localStorage.setItem('vh_'+k,v)}catch(e){}}
 // per-tab UI state (open dialog, searches) that survives a reload of the page, e.g. the app's Local/Group switch
@@ -278,7 +277,7 @@ async function load(){
     const r=await j('/api/characters');
     // characters not seen for 3 days leave the hall; if that would empty it (everyone on a break), keep them all
     const recent=r.characters.filter(c=>c.online||Date.now()/1000-c.seen<3*86400);
-    chars=(recent.length?recent:r.characters).sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base'}));stale=r.stale_minutes;wonly=!!r.world_only;hl=!!r.loading;
+    chars=(recent.length?recent:r.characters).sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base'}));stale=r.stale_minutes;hl=!!r.loading;
     {const ts=chars.map(c=>c.updated).filter(Number.isFinite),t=ts.length?Math.max(...ts):0;
      $('upd').textContent=t?'updated '+ago(t):'';$('upd').title=t?new Date(t*1000).toLocaleString():''}
     const w=await j('/api/world');WNAME=(w&&!w.error&&w.name||'').toLowerCase();renderWorld(w);
@@ -308,9 +307,9 @@ for(const a of document.querySelectorAll('#tabs a'))if(a.dataset.t!=='map')a.onc
 const inWorld=c=>!WNAME||(c.worlds||[]).some(x=>x.toLowerCase()===WNAME);
 
 function renderWorld(w){
-  const p=$('worldp');if(!w||w.error){p.hidden=!w;if(w&&w.error)$('world').replaceChildren(el('div','wmeta','World not readable: '+w.error));return}
+  const p=$('worldp');if(!w||w.error){p.hidden=!w;if(w&&w.error)$('world').replaceChildren(el('div','wmeta',w.error==='no world folder configured'?'No world chosen.':'World not readable: '+w.error));return}
   p.hidden=false;const r=$('world');r.replaceChildren();
-  const a=el('div');a.append(el('div','rune','THE WORLD'),el('div','wname',w.name),el('div','wmeta',`Day ${w.day} · seed ${w.seed} · save #${w.save} · ${ago(w.save_mtime)}`));
+  const a=el('div');a.append(el('div','wname',w.name),el('div','wmeta',`Day ${w.day} · seed ${w.seed} · save #${w.save} · ${ago(w.save_mtime)}`));
   const ch=el('div','chips'),m=w.modifiers||{};
   for(const [k,v] of Object.entries(m))ch.append(el('span','chip',k==='preset'?'preset: '+v.split(':').join(' · ').replaceAll('_',' '):`${k} ${v}`));
   if(!Object.keys(m).length)ch.append(el('span','chip','default rules'));a.append(ch);
@@ -350,10 +349,10 @@ function render(){
   $('roadp').hidden=$('achp').hidden=!chars.length;
   if(!chars.length&&!lost&&hl){const e=el('div','empty');e.append(el('span','spin'),'Reading the sagas…');who.append(e)}
   else if(!chars.length&&!lost){const e=el('div','empty');e.append(el('b','','The hall is still empty.'),el('br'),
-    wonly?'No character in this folder has been to this world yet. Play it once, or pick another world in Settings.':'No warrior has reported yet. Start the Valheim Tracker app on a player PC with this server\'s address and token; characters appear here after their first upload.');who.append(e)}
+    'No warrior has reported yet. Start the Valheim Tracker app on a player PC with this server\'s address and token; characters appear here after their first upload.');who.append(e)}
   for(const c of chars){
     const b=tint(el('button',sel.has(c.name)?'on':''),c.name);b.append(el('i'),el('span','',c.name));
-    if(WNAME&&!inWorld(c)){b.classList.add('away');b.append(el('span','wd',(c.worlds||[]).length?'in '+c.worlds.join(', '):'no world yet'))}
+    if(WNAME&&!inWorld(c)){b.classList.add('away');b.append(el('span','wd',(c.worlds||[]).length?'never in this world · in '+c.worlds.join(', '):'no world yet'))}
     if(!c.online){b.classList.add('rest');b.append(el('span','wd','resting'))}
     b.title=[(c.worlds||[]).length?'worlds: '+c.worlds.join(', '):'has not joined a world',c.online?'online now':`resting · last seen ${ago(c.seen)}`].join('\n');
     b.onclick=async()=>{if(sel.has(c.name))sel.delete(c.name);else{sel.add(c.name);if(!full[c.name])full[c.name]=await j('/api/character/'+encodeURIComponent(c.name))}render()};who.append(b)}
