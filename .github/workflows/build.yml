@@ -1,11 +1,12 @@
-# Every push to main builds the tracker image and the Valheim Tracker app together, and releases them when the
-# commits since the last release call for it (conventional commits, as semantic-release reads them):
+# Every push to main and every pull request builds the tracker image and the Valheim Tracker app together.
+# Releasing is manual: run this workflow on main (Actions > build > Run workflow). It releases when the commits
+# since the last release call for it (conventional commits, as semantic-release reads them):
 #   feat: -> minor   fix: / chore: -> patch   docs: / ci: / test: -> build only, no release
 # A release: image ghcr.io/<owner>/valheim-tracker:X.Y.Z (+ :X.Y, :latest), tag vX.Y.Z, a GitHub release with the
 # app installers and the notes. Nothing is committed back: the main ruleset blocks direct pushes.
 # The installers live in the GitHub release; the Actions artifacts only pass them between jobs (kept 3 days).
 # Pull requests build both and publish nothing.
-name: build
+name: 🛠️ build
 
 on:
   push:
@@ -14,7 +15,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.event_name }}-${{ github.ref }}   # a push to main never cancels a queued release
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -22,6 +23,7 @@ env:
 
 jobs:
   version:
+    name: 🔢 version
     runs-on: ubuntu-latest
     permissions:            # semantic-release checks push rights even in a dry run
       contents: write
@@ -37,8 +39,8 @@ jobs:
         with:
           node-version: 22
       - id: v
-        name: Next version (empty = no release)
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        name: 🔢 Next version (empty = no release)
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -50,6 +52,7 @@ jobs:
           echo "next version: ${v:-none (no release)}"
 
   image:
+    name: 🐳 image
     needs: version
     runs-on: ubuntu-latest
     permissions:
@@ -88,6 +91,7 @@ jobs:
           cache-to: type=gha,mode=max
 
   app:
+    name: 📦 app (${{ matrix.os }})   # the main ruleset requires these check names: rename both together
     needs: version
     strategy:
       fail-fast: false
@@ -108,7 +112,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Linux build dependencies
+      - name: 🐧 Linux build dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
@@ -118,23 +122,23 @@ jobs:
           target: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
           build-warnings: warn   # the action defaults to deny; dtolnay/rust-toolchain did not
           cache-workspaces: client -> target
-      - name: Test the Rust workspace
+      - name: 🦀 Test the Rust workspace
         if: runner.os == 'Linux'
         run: cargo test --workspace --locked
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - run: bun install
-      - name: Test the dashboard and worldgen (uses the tracker-server cargo test built)
+      - name: 🧪 Test the dashboard and worldgen (uses the tracker-server cargo test built)
         if: runner.os == 'Linux'
         env:
           BROWSER: chrome
           BROWSER_PATH: /usr/bin/google-chrome
         run: bun test
-      - name: App version = release version
+      - name: 🏷️ App version = release version
         if: needs.version.outputs.version != ''
         run: |
           v="${{ needs.version.outputs.version }}"
           sed -i.bak "s/\"version\": \"[^\"]*\"/\"version\": \"$v\"/" src-tauri/tauri.conf.json && rm src-tauri/tauri.conf.json.bak
-      - name: No signing key (pull requests from forks get no secrets) -> no updater bundles
+      - name: 🔑 No signing key (pull requests from forks get no secrets) -> no updater bundles
         env:
           KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: |
@@ -167,6 +171,7 @@ jobs:
           retention-days: 3   # only carries the installers to the release job; the release keeps them
 
   release:
+    name: 🚀 release
     needs: [version, image, app]
     if: needs.version.outputs.version != ''
     runs-on: ubuntu-latest
@@ -185,7 +190,7 @@ jobs:
         with:
           pattern: tracker-sync-*   # not the .dockerbuild record of the image job
           path: artifacts
-      - name: Collect the installers
+      - name: 📦 Collect the installers
         run: |
           mkdir -p release-assets
           find artifacts -type f \( -name '*.msi' -o -name '*-setup.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' \) \
@@ -193,7 +198,7 @@ jobs:
           python3 scripts/make_latest_json.py "${{ needs.version.outputs.version }}" artifacts release-assets \
             "https://github.com/${{ github.repository }}/releases/download/v${{ needs.version.outputs.version }}"
           ls -la release-assets
-      - name: Release
+      - name: 🚀 Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
