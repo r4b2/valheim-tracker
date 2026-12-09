@@ -148,7 +148,8 @@ jobs:
         with:
           projectPath: client
           tauriScript: bun run tauri
-          args: ${{ matrix.args }}
+          # pull requests build macOS for Apple Silicon only (one compile instead of two); releases stay universal
+          args: ${{ github.event_name == 'pull_request' && runner.os == 'macOS' && '--target aarch64-apple-darwin' || matrix.args }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tracker-sync-${{ runner.os }}

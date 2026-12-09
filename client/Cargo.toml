@@ -4,5 +4,6 @@ resolver = "2"
 
 [profile.release]
 opt-level = "s"
-lto = true
+# thin, not fat: halves the release link (app 194 s -> 90 s, server 47 s -> 26 s) for ~3.5 MB more app binary
+lto = "thin"
 strip = true
