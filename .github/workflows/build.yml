@@ -90,7 +90,8 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  app:   # no emoji name: the main ruleset requires the checks "app (<os>…)" by this name
+  app:
+    name: 📦 app (${{ matrix.os }})   # the main ruleset requires these check names: rename both together
     needs: version
     strategy:
       fail-fast: false
